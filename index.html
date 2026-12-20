@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage-Gate Launch + BOM Costing Tool</title>
+<style>
+:root{--bg:#0f141a;--card:#1a222d;--text:#e8eef4;--muted:#9db0c1;--accent:#4da3ff;--good:#3fb97c;--warn:#e0a63c;--bad:#e05c5c;--border:#2b3947}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:28px 20px 8px;max-width:1080px;margin:auto}
+h1{margin:0 0 6px;font-size:28px}.sub{color:var(--muted);max-width:760px;line-height:1.5}
+main{max-width:1080px;margin:auto;padding:16px 20px 40px;display:grid;gap:18px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px}
+h2{margin:0 0 12px;font-size:19px}h3{margin:16px 0 8px;font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.gate{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border)}
+.gate:last-child{border-bottom:none}.gate input{margin-top:3px;width:17px;height:17px;accent-color:var(--accent)}
+.gate b{display:block}.gate span{color:var(--muted);font-size:14px}
+.bar{height:12px;background:#0b0f14;border-radius:99px;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--border);text-align:left}
+th{color:var(--muted);font-weight:600}
+input[type=text],input[type=number]{background:#0b0f14;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 9px;width:100%}
+td input[type=number]{max-width:110px}
+button{background:var(--accent);color:#04101f;border:none;border-radius:9px;padding:9px 14px;font-weight:650;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+button.del{background:transparent;color:var(--bad);border:1px solid var(--border);padding:5px 9px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:#0b0f14;border:1px solid var(--border);border-radius:11px;padding:13px}
+.stat b{font-size:22px;display:block}.stat span{color:var(--muted);font-size:13px}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:5px}
+.verdict{font-weight:700}.ok{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.note{color:var(--muted);font-size:13px;line-height:1.5}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:640px){th:nth-child(4),td:nth-child(4){display:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>Stage-Gate Launch + BOM Costing Tool</h1>
+<p class="sub">A working slice of how physical-product launches actually run: gate criteria you must pass before spending the next dollar, and a bill of materials that rolls up to COGS and margin by channel. Built by Zachary Walden, product manager — $130M portfolio, 200+ SKUs launched.</p>
+<p class="note">⚠️ All pre-loaded numbers are <b>sample data</b> for demonstration. Your edits save in your browser (localStorage) — nothing leaves your machine.</p>
+</header>
+<main>
+<section class="card">
+<h2>1 · Stage-Gate Readiness</h2>
+<div class="bar"><i id="gateBar"></i></div>
+<p><b id="gatePct">0%</b> of gate criteria met · <span class="verdict" id="gateVerdict"></span></p>
+<div id="gates"></div>
+</section>
+
+<section class="card">
+<h2>2 · Bill of Materials</h2>
+<table>
+<thead><tr><th>Component</th><th>Qty</th><th>Unit cost ($)</th><th>Supplier / note</th><th>Ext. cost</th><th></th></tr></thead>
+<tbody id="bomBody"></tbody>
+</table>
+<div class="row">
+<button id="addRow">+ Add component</button>
+<button class="ghost" id="resetBtn">Reset to sample data</button>
+</div>
+
+<h3>Cost roll-up</h3>
+<div class="grid">
+<div class="stat"><span>Materials (BOM)</span><b id="matCost">$0</b></div>
+<div><label>Labor + overhead / unit ($)</label><input type="number" id="labor" step="0.01" min="0"></div>
+<div><label>Packaging / unit ($)</label><input type="number" id="pack" step="0.01" min="0"></div>
+<div><label>Freight + duty / unit ($)</label><input type="number" id="freight" step="0.01" min="0"></div>
+<div class="stat"><span>Landed COGS / unit</span><b id="cogs">$0</b></div>
+</div>
+
+<h3>Margin by channel</h3>
+<div class="grid">
+<div><label>D2C price ($)</label><input type="number" id="d2c" step="0.01" min="0"></div>
+<div><label>Wholesale price ($)</label><input type="number" id="wholesale" step="0.01" min="0"></div>
+<div><label>Target gross margin (%)</label><input type="number" id="target" step="1" min="0" max="95"></div>
+<div class="stat"><span>D2C gross margin</span><b id="d2cMargin">–</b></div>
+<div class="stat"><span>Wholesale gross margin</span><b id="wsMargin">–</b></div>
+<div class="stat"><span>Max COGS at target (wholesale)</span><b id="maxCogs">–</b></div>
+</div>
+<p class="verdict" id="marginVerdict" style="margin-top:14px"></p>
+<p class="note">Target-cost rule: if landed COGS is above the max, you don't have a pricing problem — you have a design, sourcing, or channel problem. Fix it before tooling.</p>
+</section>
+</main>
+<script>
+"use strict";
+const GATES=[
+["Concept","Problem, customer, and price point validated with real users — not internal opinion."],
+["Feasibility","Target COGS modeled from a real BOM; kill criteria written down before development starts."],
+["Development","Specs frozen; supplier sampled; packaging and compliance path identified."],
+["Validation","Pre-production units pass quality/qualification; blind or field testing complete."],
+["Launch readiness","Inventory, forecast, channel pricing, and go-to-market assets ready on the same date."],
+["Post-launch","Sell-through, margin, and returns reviewed against the original business case."]];
+const SAMPLE={checked:[true,true,false,false,false,false],
+bom:[["Injection-molded housing",1,2.40,"Overseas vendor — sampled"],["PCB assembly",1,3.85,"Overseas vendor — quoted"],["Fasteners & hardware kit",1,0.62,"Domestic distributor"],["Printed retail carton",1,0.95,"Domestic printer — recyclable board"],["Quick-start insert",1,0.18,"Bundled with carton"]],
+labor:1.85,pack:0.55,freight:0.90,d2c:39.99,wholesale:19.99,target:50};
+const KEY="stagegate-bom-v1";
+let state;
+try{state=JSON.parse(localStorage.getItem(KEY))||structuredClone(SAMPLE)}catch(e){state=structuredClone(SAMPLE)}
+const $=id=>document.getElementById(id);
+const money=n=>"$"+n.toFixed(2);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function renderGates(){
+ $("gates").innerHTML=GATES.map((g,i)=>
+  `<label class="gate" style="color:var(--text);font-size:15px"><input type="checkbox" data-gate="${i}" ${state.checked[i]?"checked":""}><span style="color:var(--text)"><b>${i+1}. ${g[0]}</b><span>${g[1]}</span></span></label>`).join("");
+ document.querySelectorAll("[data-gate]").forEach(c=>c.onchange=()=>{state.checked[+c.dataset.gate]=c.checked;save();renderGates()});
+ const done=state.checked.filter(Boolean).length,pct=Math.round(done/GATES.length*100);
+ $("gateBar").style.width=pct+"%";$("gatePct").textContent=pct+"%";
+ const v=$("gateVerdict");
+ if(done===GATES.length){v.textContent="All gates passed — launch case is defensible.";v.className="verdict ok"}
+ else if(state.checked.slice(0,done).every(Boolean)){v.textContent="On sequence. Next gate: "+GATES[done][0]+".";v.className="verdict warn"}
+ else{v.textContent="⚠️ A later gate is checked while an earlier one is open — that's how launches blow up.";v.className="verdict bad"}
+}
+function renderBom(){
+ $("bomBody").innerHTML=state.bom.map((r,i)=>`<tr>
+  <td><input type="text" data-f="0" data-i="${i}" value="${r[0].replace(/"/g,"&quot;")}"></td>
+  <td><input type="number" data-f="1" data-i="${i}" value="${r[1]}" min="0" step="any"></td>
+  <td><input type="number" data-f="2" data-i="${i}" value="${r[2]}" min="0" step="0.01"></td>
+  <td><input type="text" data-f="3" data-i="${i}" value="${r[3].replace(/"/g,"&quot;")}"></td>
+  <td>${money((+r[1]||0)*(+r[2]||0))}</td>
+  <td><button class="del" data-del="${i}" aria-label="Delete row">✕</button></td></tr>`).join("");
+ document.querySelectorAll("#bomBody input").forEach(inp=>inp.oninput=()=>{
+  const i=+inp.dataset.i,f=+inp.dataset.f;
+  state.bom[i][f]=(f===1||f===2)?parseFloat(inp.value)||0:inp.value;save();renderTotals();
+  inp.closest("tr").children[4].textContent=money((+state.bom[i][1]||0)*(+state.bom[i][2]||0));});
+ document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{state.bom.splice(+b.dataset.del,1);save();renderBom()});
+ renderTotals();
+}
+function renderTotals(){
+ const mat=state.bom.reduce((s,r)=>s+(+r[1]||0)*(+r[2]||0),0);
+ const cogs=mat+(+state.labor||0)+(+state.pack||0)+(+state.freight||0);
+ $("matCost").textContent=money(mat);$("cogs").textContent=money(cogs);
+ const m=p=>p>0?((p-cogs)/p*100):null;
+ const dm=m(+state.d2c),wm=m(+state.wholesale);
+ $("d2cMargin").textContent=dm===null?"–":dm.toFixed(1)+"%";
+ $("wsMargin").textContent=wm===null?"–":wm.toFixed(1)+"%";
+ const max=(+state.wholesale||0)*(1-(+state.target||0)/100);
+ $("maxCogs").textContent=money(max);
+ const v=$("marginVerdict");
+ if(wm===null){v.textContent="";return}
+ if(cogs<=max){v.textContent="✅ Wholesale margin meets target — COGS has "+money(max-cogs)+" of headroom.";v.className="verdict ok"}
+ else{v.textContent="🔴 Wholesale margin misses target by "+money(cogs-max)+" of COGS. Re-cost, re-source, or re-price before committing.";v.className="verdict bad"}
+}
+["labor","pack","freight","d2c","wholesale","target"].forEach(id=>{
+ $(id).value=state[id];
+ $(id).oninput=()=>{state[id]=parseFloat($(id).value)||0;save();renderTotals()};});
+$("addRow").onclick=()=>{state.bom.push(["New component",1,0,""]);save();renderBom()};
+$("resetBtn").onclick=()=>{state=structuredClone(SAMPLE);save();
+ ["labor","pack","freight","d2c","wholesale","target"].forEach(id=>$(id).value=state[id]);
+ renderGates();renderBom()};
+renderGates();renderBom();
+</script>
+</body>
+</html>
